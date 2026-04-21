@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>HTMLViz — Web Structure Visualizer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0d0d0d;
+      color: #f0f0f0;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #ui-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0d0d0d;
+      z-index: 10;
+      transition: opacity 0.4s ease;
+    }
+
+    #ui-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .title {
+      font-family: 'Space Mono', monospace;
+      font-size: 2.2rem;
+      font-weight: 700;
+      letter-spacing: -1px;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+
+    .title span { color: #4ade80; }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #666;
+      margin-bottom: 40px;
+      letter-spacing: 0.05em;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      max-width: 560px;
+    }
+
+    #url-input {
+      flex: 1;
+      background: #1a1a1a;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 14px 18px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.9rem;
+      color: #f0f0f0;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    #url-input::placeholder { color: #444; }
+    #url-input:focus { border-color: #4ade80; }
+
+    #go-btn {
+      background: #4ade80;
+      color: #0d0d0d;
+      border: none;
+      border-radius: 8px;
+      padding: 14px 24px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    #go-btn:hover { background: #86efac; }
+    #go-btn:active { transform: scale(0.97); }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 20px;
+      margin-top: 40px;
+      max-width: 560px;
+      justify-content: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: #888;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Loading overlay */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: #0d0d0d;
+      z-index: 9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+
+    #loading-overlay.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .loading-text {
+      font-family: 'Space Mono', monospace;
+      font-size: 1rem;
+      color: #4ade80;
+      margin-bottom: 8px;
+    }
+
+    .loading-url {
+      font-size: 0.8rem;
+      color: #555;
+      max-width: 400px;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid #222;
+      border-top-color: #4ade80;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 20px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* HUD elements shown over canvas */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      display: none;
+    }
+
+    #hud.visible { display: block; }
+
+    #url-pill {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20,20,20,0.85);
+      border: 1px solid #2a2a2a;
+      border-radius: 20px;
+      padding: 6px 16px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: #4ade80;
+      white-space: nowrap;
+      max-width: 500px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      backdrop-filter: blur(6px);
+    }
+
+    #new-url-btn {
+      position: absolute;
+      bottom: 20px;
+      left: 16px;
+      background: rgba(20,20,20,0.85);
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      color: #f0f0f0;
+      cursor: pointer;
+      pointer-events: all;
+      backdrop-filter: blur(6px);
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    #new-url-btn:hover { border-color: #4ade80; color: #4ade80; }
+
+    #node-count {
+      position: absolute;
+      bottom: 20px;
+      right: 16px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: #444;
+    }
+
+    /* Tooltip */
+    #tooltip {
+      position: fixed;
+      background: rgba(10,10,10,0.92);
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: #4ade80;
+      pointer-events: none;
+      z-index: 20;
+      display: none;
+      white-space: nowrap;
+      backdrop-filter: blur(4px);
+    }
+
+    #error-msg {
+      margin-top: 16px;
+      color: #f87171;
+      font-size: 0.8rem;
+      font-family: 'Space Mono', monospace;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Entry screen -->
+<div id="ui-overlay">
+  <div class="title">HTML<span>Viz</span></div>
+  <div class="subtitle">visualize the structure of any webpage</div>
+  <div class="input-row">
+    <input id="url-input" type="text" placeholder="enter a url, e.g. wikipedia.org" />
+    <button id="go-btn">GO →</button>
+  </div>
+  <div id="error-msg"></div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#000;border:1px solid #555"></div>html</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div>div</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div>a (link)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div>table/tr/td</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#f97316"></div>p/br</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#a855f7"></div>img</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#eab308"></div>form/input</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#9ca3af"></div>other</div>
+  </div>
+</div>
+
+<!-- Loading screen -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Fetching structure...</div>
+  <div class="loading-url" id="loading-url-text"></div>
+</div>
+
+<!-- HUD over canvas -->
+<div id="hud">
+  <div id="url-pill"></div>
+  <button id="new-url-btn">← New URL</button>
+  <div id="node-count"></div>
+</div>
+
+<!-- Tooltip -->
+<div id="tooltip"></div>
+
+<!-- p5.js canvas injected here -->
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let nodes = [];       // { id, parentId, tag, href, src, class, attrId }
+  let particles = [];   // { x, y, vx, vy, id, tag, tooltip }
+  let edges = [];       // { a, b }  (indices into particles)
+  let ready = false;
+  let currentURL = '';
+
+  // Physics params
+  const EDGE_LEN   = 60;
+  const REPULSE    = 3500;
+  const SPRING_K   = 0.12;
+  const DAMPING    = 0.82;
+  const NODE_R     = 12;
+
+  // Color map
+  const COLOR_MAP = {
+    html:       [255, 255, 255],
+    div:        [34,  197, 94],
+    a:          [59,  130, 246],
+    tr:         [239, 68,  68],
+    td:         [239, 68,  68],
+    table:      [239, 68,  68],
+    br:         [249, 115, 22],
+    p:          [249, 115, 22],
+    blockquote: [249, 115, 22],
+    img:        [168, 85,  247],
+    form:       [234, 179, 8],
+    input:      [234, 179, 8],
+    textarea:   [234, 179, 8],
+    select:     [234, 179, 8],
+    option:     [234, 179, 8],
+  };
+
+  function tagColor(tag) {
+    return COLOR_MAP[tag] || [156, 163, 175];
+  }
+
+  // ── UI helpers ─────────────────────────────────────────────────────────────
+  const overlay    = document.getElementById('ui-overlay');
+  const loading    = document.getElementById('loading-overlay');
+  const hud        = document.getElementById('hud');
+  const urlPill    = document.getElementById('url-pill');
+  const nodeCount  = document.getElementById('node-count');
+  const tooltip    = document.getElementById('tooltip');
+  const errorMsg   = document.getElementById('error-msg');
+  const urlInput   = document.getElementById('url-input');
+
+  function showError(msg) {
+    errorMsg.textContent = msg;
+    errorMsg.style.display = 'block';
+  }
+
+  function hideError() {
+    errorMsg.style.display = 'none';
+  }
+
+  // ── Fetch & build graph ────────────────────────────────────────────────────
+  async function loadURL(raw) {
+    hideError();
+    let url = raw.trim();
+    if (!url) return;
+    if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'https://' + url;
+
+    currentURL = url;
+    overlay.classList.add('hidden');
+    loading.classList.add('visible');
+    document.getElementById('loading-url-text').textContent = url;
+
+    try {
+      const res = await fetch('/parse?url=' + encodeURIComponent(url));
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+
+      nodes = data.nodes;
+      buildGraph();
+      loading.classList.remove('visible');
+      hud.classList.add('visible');
+      urlPill.textContent = url;
+      nodeCount.textContent = nodes.length + ' nodes';
+      ready = true;
+    } catch (e) {
+      loading.classList.remove('visible');
+      overlay.classList.remove('hidden');
+      showError('Could not load: ' + e.message);
+    }
+  }
+
+  function buildGraph() {
+    particles = [];
+    edges = [];
+
+    const idToIndex = {};
+
+    for (const n of nodes) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = Math.random() * 200;
+      const p = {
+        x: window.innerWidth / 2 + Math.cos(angle) * r,
+        y: window.innerHeight / 2 + Math.sin(angle) * r,
+        vx: 0, vy: 0,
+        id: n.id,
+        tag: n.tag,
+        tooltip: buildTooltip(n)
+      };
+      idToIndex[n.id] = particles.length;
+      particles.push(p);
+    }
+
+    for (const n of nodes) {
+      if (n.parentId !== null && idToIndex[n.parentId] !== undefined) {
+        edges.push({ a: idToIndex[n.parentId], b: idToIndex[n.id] });
+      }
+    }
+  }
+
+  function buildTooltip(n) {
+    let s = '<' + n.tag;
+    if (n.href)   s += ' href="' + n.href + '"';
+    if (n.src)    s += ' src="' + n.src + '"';
+    if (n.class)  s += ' class="' + n.class + '"';
+    if (n.attrId) s += ' id="' + n.attrId + '"';
+    return s + '>';
+  }
+
+  function resetSketch() {
+    ready = false;
+    nodes = []; particles = []; edges = [];
+    hud.classList.remove('visible');
+    overlay.classList.remove('hidden');
+    urlInput.value = '';
+    urlInput.focus();
+  }
+
+  // ── Button listeners ───────────────────────────────────────────────────────
+  document.getElementById('go-btn').addEventListener('click', () => {
+    loadURL(urlInput.value);
+  });
+
+  urlInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') loadURL(urlInput.value);
+  });
+
+  document.getElementById('new-url-btn').addEventListener('click', resetSketch);
+
+  // ── p5.js sketch ──────────────────────────────────────────────────────────
+  new p5(function(p) {
+    let camX = 0, camY = 0, camZ = 1;
+    let targetX = 0, targetY = 0, targetZ = 1;
+
+    p.setup = function() {
+      const cnv = p.createCanvas(window.innerWidth, window.innerHeight);
+      cnv.style('display', 'block');
+      p.ellipseMode(p.CENTER);
+    };
+
+    p.windowResized = function() {
+      p.resizeCanvas(window.innerWidth, window.innerHeight);
+    };
+
+    p.draw = function() {
+      p.background(13, 13, 13);
+      if (!ready || particles.length === 0) return;
+
+      // Physics tick
+      tickPhysics();
+
+      // Auto-fit camera
+      let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+      for (const pt of particles) {
+        xMin = Math.min(xMin, pt.x); xMax = Math.max(xMax, pt.x);
+        yMin = Math.min(yMin, pt.y); yMax = Math.max(yMax, pt.y);
+      }
+      const cx = (xMin + xMax) / 2;
+      const cy = (yMin + yMax) / 2;
+      const dx = xMax - xMin + 100;
+      const dy = yMax - yMin + 100;
+      const zz = Math.min(p.width / dx, p.height / dy, 2);
+      targetX = cx; targetY = cy; targetZ = zz;
+      camX += (targetX - camX) * 0.05;
+      camY += (targetY - camY) * 0.05;
+      camZ += (targetZ - camZ) * 0.05;
+
+      p.push();
+      p.translate(p.width / 2, p.height / 2);
+      p.scale(camZ);
+      p.translate(-camX, -camY);
+
+      // Edges
+      p.stroke(60, 60, 60);
+      p.strokeWeight(1 / camZ);
+      p.beginShape(p.LINES);
+      for (const e of edges) {
+        const a = particles[e.a], b = particles[e.b];
+        p.vertex(a.x, a.y);
+        p.vertex(b.x, b.y);
+      }
+      p.endShape();
+
+      // Nodes
+      p.noStroke();
+      for (const pt of particles) {
+        const c = tagColor(pt.tag);
+        p.fill(c[0], c[1], c[2]);
+        p.ellipse(pt.x, pt.y, NODE_R * 2, NODE_R * 2);
+      }
+
+      p.pop();
+
+      // Tooltip hit test
+      handleTooltip();
+    };
+
+    function tickPhysics() {
+      const len = particles.length;
+
+      // Repulsion
+      for (let i = 0; i < len; i++) {
+        for (let j = i + 1; j < len; j++) {
+          const a = particles[i], b = particles[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const dist2 = dx*dx + dy*dy || 0.01;
+          const dist = Math.sqrt(dist2);
+          const force = REPULSE / dist2;
+          const fx = (dx / dist) * force;
+          const fy = (dy / dist) * force;
+          a.vx -= fx; a.vy -= fy;
+          b.vx += fx; b.vy += fy;
+        }
+      }
+
+      // Spring attraction along edges
+      for (const e of edges) {
+        const a = particles[e.a], b = particles[e.b];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.sqrt(dx*dx + dy*dy) || 0.01;
+        const stretch = dist - EDGE_LEN;
+        const fx = (dx / dist) * stretch * SPRING_K;
+        const fy = (dy / dist) * stretch * SPRING_K;
+        a.vx += fx; a.vy += fy;
+        b.vx -= fx; b.vy -= fy;
+      }
+
+      // Integrate + dampen
+      for (const pt of particles) {
+        pt.vx *= DAMPING; pt.vy *= DAMPING;
+        pt.x += pt.vx;   pt.y += pt.vy;
+      }
+    }
+
+    function handleTooltip() {
+      // Convert screen mouse to world coords
+      const wx = (p.mouseX - p.width / 2) / camZ + camX;
+      const wy = (p.mouseY - p.height / 2) / camZ + camY;
+
+      let found = null;
+      for (const pt of particles) {
+        const dx = pt.x - wx, dy = pt.y - wy;
+        if (dx*dx + dy*dy < NODE_R * NODE_R) { found = pt; break; }
+      }
+
+      if (found) {
+        tooltip.style.display = 'block';
+        let tx = p.mouseX + 14, ty = p.mouseY - 10;
+        if (tx + 300 > p.width) tx = p.mouseX - 14 - tooltip.offsetWidth;
+        if (ty < 0) ty = p.mouseY + 20;
+        tooltip.style.left = tx + 'px';
+        tooltip.style.top  = ty + 'px';
+        tooltip.textContent = found.tooltip;
+      } else {
+        tooltip.style.display = 'none';
+      }
+    }
+  });
+</script>
+</body>
+</html>
